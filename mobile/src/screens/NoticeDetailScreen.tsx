@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
 import type { AnnouncementRow } from "../api/types";
+import { POS_LABELS } from "../constants";
 import { colors } from "../theme";
 import type { AppStackParamList } from "../navigation/types";
 
@@ -70,9 +71,11 @@ export default function NoticeDetailScreen() {
     );
   }
 
-  const isCoachFeedback = item.category === "coach_feedback";
+  const isCoachFeedback =
+    item.category === "coach_feedback" || item.category === "position_feedback";
+  const isPosition = item.category === "position_feedback";
   const backTarget: keyof AppStackParamList = isCoachFeedback ? "CoachFeedback" : "MainTabs";
-  const backLabel = isCoachFeedback ? "← 코치 피드백 목록" : "← 게시판";
+  const backLabel = isCoachFeedback ? "← 피드백 목록" : "← 게시판";
 
   const save = async () => {
     setSaving(true);
@@ -154,7 +157,10 @@ export default function NoticeDetailScreen() {
               <View style={{ flex: 1 }}>
                 {isCoachFeedback && (
                   <View style={styles.badge}>
-                    <Text style={styles.badgeText}>🗣️ 코치 피드백</Text>
+                    <Text style={styles.badgeText}>
+                      🗣️ {isPosition ? "포지션별 피드백" : "코치 피드백"}
+                      {item.position ? ` · ${item.position} ${POS_LABELS[item.position]}` : ""}
+                    </Text>
                   </View>
                 )}
                 <Text style={styles.title}>{item.title}</Text>
@@ -176,6 +182,12 @@ export default function NoticeDetailScreen() {
                 ? new Date(`${item.feedbackDate}T00:00:00`).toLocaleDateString("ko-KR")
                 : new Date(item.createdAt).toLocaleString("ko-KR")}
             </Text>
+            {isCoachFeedback && item.summary ? (
+              <View style={styles.summaryBox}>
+                <Text style={styles.summaryTitle}>✨ 핵심 요약</Text>
+                <Text style={styles.summaryText}>{item.summary}</Text>
+              </View>
+            ) : null}
             <Text style={styles.body}>{item.body}</Text>
           </>
         )}
@@ -187,6 +199,9 @@ export default function NoticeDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg },
+  summaryBox: { backgroundColor: "#eff6ff", borderColor: "#bfdbfe", borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 12, gap: 6 },
+  summaryTitle: { fontSize: 12, fontWeight: "800", color: colors.primaryLight },
+  summaryText: { fontSize: 14, lineHeight: 21, color: colors.text },
   backLink: { fontSize: 13, fontWeight: "700", color: colors.primaryLight },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   card: {

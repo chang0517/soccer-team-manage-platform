@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { useAuth } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
-import type { AnnouncementRow } from "../api/types";
+import type { AnnouncementRow, PosGroup } from "../api/types";
+import { POS_GROUPS, POS_LABELS } from "../constants";
 import { colors } from "../theme";
 import type { AppStackParamList } from "../navigation/types";
 
@@ -26,6 +27,8 @@ function formatDateHeader(dateStr: string): string {
   return d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
 }
 
+type Tab = "coach" | "position";
+
 export default function CoachFeedbackScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { user } = useAuth();
@@ -34,6 +37,9 @@ export default function CoachFeedbackScreen() {
   const [items, setItems] = useState<AnnouncementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<Tab>("coach");
+  const [posFilter, setPosFilter] = useState<PosGroup | "ALL">("ALL");
+  const [formPos, setFormPos] = useState<PosGroup>("ST");
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -66,8 +72,10 @@ export default function CoachFeedbackScreen() {
       await api.post("/api/announcements", {
         title: title.trim(),
         body: body.trim(),
-        category: "coach_feedback",
         feedbackDate,
+        ...(tab === "coach"
+          ? { category: "coach_feedback" }
+          : { category: "position_feedback", position: formPos }),
       });
       setTitle("");
       setBody("");
@@ -96,7 +104,12 @@ export default function CoachFeedbackScreen() {
     );
   }
 
-  const feedback = items.filter((a) => a.category === "coach_feedback");
+  const category = tab === "coach" ? "coach_feedback" : "position_feedback";
+  const feedback = items.filter(
+    (a) =>
+      a.category === category &&
+      (tab === "coach" || posFilter === "ALL" || a.position === posFilter)
+  );
   const groups = new Map<string, AnnouncementRow[]>();
   for (const a of feedback) {
     const key = a.feedbackDate ?? a.createdAt.slice(0, 10);
@@ -108,7 +121,7 @@ export default function CoachFeedbackScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, gap: 14 }}>
       <View style={styles.rowBetween}>
-        <Text style={styles.headerTitle}>🗣️ 코치 피드백</Text>
+        <Text style={styles.headerTitle}>🗣️ 피드백</Text>
         {isAdmin && (
           <Pressable onPress={() => setShowForm((v) => !v)}>
             <Text style={styles.newButton}>{showForm ? "닫기" : "+ 피드백 기록"}</Text>
@@ -116,8 +129,57 @@ export default function CoachFeedbackScreen() {
         )}
       </View>
 
+      <View style={styles.tabBar}>
+        {(
+          [
+            ["coach", "코치 피드백"],
+            ["position", "포지션별 피드백"],
+          ] as [Tab, string][]
+        ).map(([key, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => setTab(key)}
+            style={[styles.tab, tab === key && styles.tabActive]}
+          >
+            <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === "position" && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {(["ALL", ...POS_GROUPS] as (PosGroup | "ALL")[]).map((p) => (
+            <Pressable
+              key={p}
+              onPress={() => setPosFilter(p)}
+              style={[styles.chip, posFilter === p && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, posFilter === p && styles.chipTextActive]}>
+                {p === "ALL" ? "전체" : p}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+
       {showForm && (
         <View style={styles.formCard}>
+          {tab === "position" && (
+            <>
+              <Text style={styles.smallLabel}>포지션</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {POS_GROUPS.map((p) => (
+                  <Pressable
+                    key={p}
+                    onPress={() => setFormPos(p)}
+                    style={[styles.chip, formPos === p && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, formPos === p && styles.chipTextActive]}>{p}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
           <Text style={styles.smallLabel}>날짜</Text>
           <TextInput
             style={styles.input}
@@ -148,13 +210,15 @@ export default function CoachFeedbackScreen() {
               (saving || !title.trim() || !body.trim() || !feedbackDate) && { opacity: 0.4 },
             ]}
           >
-            <Text style={styles.buttonText}>{saving ? "저장 중…" : "기록하기"}</Text>
+            <Text style={styles.buttonText}>{saving ? "핵심 정리하며 저장 중…" : "기록하기"}</Text>
           </Pressable>
         </View>
       )}
 
       {feedback.length === 0 && (
-        <Text style={styles.empty}>아직 기록된 코치 피드백이 없어요.</Text>
+        <Text style={styles.empty}>
+          {tab === "coach" ? "아직 기록된 코치 피드백이 없어요." : "아직 기록된 포지션별 피드백이 없어요."}
+        </Text>
       )}
 
       {sortedDates.map((date) => (
@@ -166,7 +230,17 @@ export default function CoachFeedbackScreen() {
               style={styles.card}
               onPress={() => navigation.navigate("NoticeDetail", { id: a.id })}
             >
+              {a.position && (
+                <Text style={styles.posBadge}>
+                  {a.position} · {POS_LABELS[a.position]}
+                </Text>
+              )}
               <Text style={styles.cardTitle}>{a.title}</Text>
+              {a.summary ? (
+                <Text style={styles.summary} numberOfLines={3}>
+                  {a.summary}
+                </Text>
+              ) : null}
               <Text style={styles.cardSub}>{a.authorName}</Text>
             </Pressable>
           ))}
@@ -218,6 +292,17 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
   cardSub: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
+  tabBar: { flexDirection: "row", backgroundColor: "#f4f4f5", borderRadius: 12, padding: 4, gap: 4 },
+  tab: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: "center" },
+  tabActive: { backgroundColor: "#fff" },
+  tabText: { fontSize: 13, fontWeight: "700", color: colors.textMuted },
+  tabTextActive: { color: colors.primaryLight },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "#f4f4f5" },
+  chipActive: { backgroundColor: colors.primaryLight },
+  chipText: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
+  chipTextActive: { color: "#fff" },
+  posBadge: { alignSelf: "flex-start", fontSize: 11, fontWeight: "700", color: colors.primaryLight, backgroundColor: "#dbeafe", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, marginBottom: 4, overflow: "hidden" },
+  summary: { fontSize: 12, color: colors.textMuted, marginTop: 6, lineHeight: 18 },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: 20 },
   error: { color: colors.danger },
 });
