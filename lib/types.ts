@@ -79,6 +79,14 @@ export const POS_CATEGORY_LABELS: Record<PosCategory, string> = {
   DEF: "수비",
 };
 
+// 포지션별 피드백은 공격/미드필더/수비 세 묶음으로만 나눈다. 세부 포지션(PosGroup)이
+// 들어오면 해당 묶음으로 바꿔 준다.
+export function toPosCategory(v: unknown): PosCategory | null {
+  if (typeof v !== "string") return null;
+  if (v in POS_CATEGORY_LABELS) return v as PosCategory;
+  return POS_CATEGORY[v as PosGroup] ?? null;
+}
+
 export interface Member {
   id: number;
   name: string;
@@ -300,7 +308,8 @@ export interface HistoricalStats {
 // 실리는데, body에 일반 텍스트가 아니라 훈련 세션용 HTML 전체를 그대로
 // 저장해서 상세 페이지에서 샌드박스 iframe으로 렌더링한다.
 // "notice"(일반 공지)에서는 feedbackDate가 항상 null.
-// "position_feedback"은 코치 피드백과 같은 식이지만 포지션(position)별로 따로 모아 본다.
+// "position_feedback"은 포지션(공격/미드필더/수비)별로 따로 모아 보는 피드백이고,
+// 운영진이 적은 메모를 로컬 LLM이 정리해서 제목·본문·요약을 써 준다.
 // summary는 로컬 LLM이 본문에서 뽑은 핵심 요약(실패하면 null).
 export type AnnouncementCategory =
   | "notice"
@@ -315,7 +324,7 @@ export interface AnnouncementRow {
   authorName: string;
   category: AnnouncementCategory;
   feedbackDate: string | null;
-  position: PosGroup | null;
+  position: PosCategory | null;
   summary: string | null;
   createdAt: string;
   updatedAt: string;
@@ -325,7 +334,7 @@ export interface AnnouncementPatch {
   title: string;
   body: string;
   feedbackDate?: string | null;
-  position?: PosGroup | null;
+  position?: PosCategory | null;
   summary?: string | null;
 }
 

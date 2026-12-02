@@ -15,7 +15,7 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
 import type { AnnouncementRow } from "../api/types";
-import { POS_LABELS } from "../constants";
+import { POS_CATEGORY_LABELS } from "../constants";
 import { colors } from "../theme";
 import type { AppStackParamList } from "../navigation/types";
 
@@ -159,7 +159,7 @@ export default function NoticeDetailScreen() {
                   <View style={styles.badge}>
                     <Text style={styles.badgeText}>
                       🗣️ {isPosition ? "포지션별 피드백" : "코치 피드백"}
-                      {item.position ? ` · ${item.position} ${POS_LABELS[item.position]}` : ""}
+                      {item.position ? ` · ${POS_CATEGORY_LABELS[item.position]}` : ""}
                     </Text>
                   </View>
                 )}

@@ -230,3 +230,64 @@ export async function trySummarizeFeedback(text: string): Promise<string | null>
     return null;
   }
 }
+
+const POSITION_FEEDBACK_PROMPT = `당신은 조기축구 팀의 포지션별 피드백 글을 대신 써 주는 도우미입니다.
+사용자가 적은 거친 메모(코치가 한 말, 관찰한 내용 등)를 읽고, 해당 포지션 선수들이
+읽기 좋은 피드백 글로 정리해 아래 형식의 JSON 객체 하나로만 답하세요.
+설명, 코드블록, 다른 텍스트 없이 JSON만 출력하세요.
+
+{
+  "title": "20자 이내의 짧은 제목",
+  "body": "정리된 피드백 본문",
+  "points": ["핵심 내용 1", "핵심 내용 2", "핵심 내용 3"]
+}
+
+규칙:
+- 한국어로, 선수들에게 전하는 담백한 말투로 쓰세요.
+- body는 잘한 점 / 개선할 점 / 다음에 할 일처럼 메모에 실제로 있는 내용만
+  문단이나 줄바꿈으로 구분해 정리하세요. 메모에 없는 내용을 지어내지 마세요.
+- points는 가장 중요한 내용만 최대 5개, 각 60자 이내의 한 문장으로 쓰세요.
+- 사용자가 제목을 이미 정해 줬다면 title은 그 제목을 그대로 쓰세요.`;
+
+export interface ComposedFeedback {
+  title: string;
+  body: string;
+  summary: string;
+}
+
+/**
+ * 포지션별 피드백은 운영진이 적은 메모를 로컬 LLM이 제목·본문·요약으로
+ * 정리해서 올린다. 게이트웨이가 꺼져 있거나 응답이 이상하면 던지고,
+ * 호출하는 쪽은 이 경우 글을 저장하지 않는다(LLM을 거치지 않은 글은 올리지 않음).
+ */
+export async function composePositionFeedback(
+  notes: string,
+  positionLabel: string,
+  titleHint?: string
+): Promise<ComposedFeedback> {
+  const content = await callOllamaGateway(
+    [
+      { role: "system", content: POSITION_FEEDBACK_PROMPT },
+      {
+        role: "user",
+        content: `포지션: ${positionLabel}\n${titleHint ? `제목: ${titleHint}\n` : ""}메모:\n${notes}`,
+      },
+    ],
+    45000,
+    1500
+  );
+  if (looksDegenerate(content)) throw new Error("AI 응답이 올바르지 않아요.");
+  const obj = extractJsonObject(content);
+  const title = typeof obj.title === "string" ? obj.title.trim() : "";
+  const body = typeof obj.body === "string" ? obj.body.trim() : "";
+  const points = (Array.isArray(obj.points) ? obj.points : [])
+    .filter((p): p is string => typeof p === "string" && p.trim().length > 0)
+    .map((p) => p.trim().replace(/^[•\-*]\s*/, ""))
+    .slice(0, 5);
+  if (!body || points.length === 0) throw new Error("AI가 피드백을 정리하지 못했어요.");
+  return {
+    title: (titleHint || title || "포지션별 피드백").slice(0, 60),
+    body,
+    summary: points.map((p) => `• ${p}`).join("\n"),
+  };
+}

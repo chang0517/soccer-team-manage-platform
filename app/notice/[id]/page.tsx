@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { confirmSheet } from "@/components/ui/ConfirmSheet";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useSession } from "@/components/useSession";
-import { POS_LABELS, type AnnouncementRow } from "@/lib/types";
+import { POS_CATEGORY_LABELS, type AnnouncementRow } from "@/lib/types";
 
 export default function NoticeDetailPage({
   params,
@@ -128,7 +128,7 @@ export default function NoticeDetailPage({
                 {isCoachFeedback && (
                   <span className="mb-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700">
                     🗣️ {isPosition ? "포지션별 피드백" : "코치 피드백"}
-                    {item.position ? ` · ${item.position} ${POS_LABELS[item.position]}` : ""}
+                    {item.position ? ` · ${POS_CATEGORY_LABELS[item.position]}` : ""}
                   </span>
                 )}
                 {isTraining && (

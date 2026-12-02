@@ -5,7 +5,9 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { useSession } from "@/components/useSession";
-import { POS_GROUPS, POS_LABELS, type AnnouncementRow, type PosGroup } from "@/lib/types";
+import { POS_CATEGORY_LABELS, type AnnouncementRow, type PosCategory } from "@/lib/types";
+
+const POS_CATEGORIES: PosCategory[] = ["ATT", "MID", "DEF"];
 
 type Tab = "coach" | "position";
 
@@ -28,8 +30,8 @@ export default function FeedbackPage() {
   const [items, setItems] = useState<AnnouncementRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>("coach");
-  const [posFilter, setPosFilter] = useState<PosGroup | "ALL">("ALL");
-  const [formPos, setFormPos] = useState<PosGroup>("ST");
+  const [posFilter, setPosFilter] = useState<PosCategory | "ALL">("ALL");
+  const [formPos, setFormPos] = useState<PosCategory>("ATT");
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -50,7 +52,8 @@ export default function FeedbackPage() {
   }, []);
 
   const submit = async () => {
-    if (!title.trim() || !body.trim() || !feedbackDate || saving) return;
+    // 포지션별 피드백은 제목을 비워 두면 AI가 지어 준다.
+    if ((tab === "coach" && !title.trim()) || !body.trim() || !feedbackDate || saving) return;
     setSaving(true);
     setError("");
     const res = await fetch("/api/announcements", {
@@ -132,7 +135,7 @@ export default function FeedbackPage() {
 
       {tab === "position" && (
         <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {(["ALL", ...POS_GROUPS] as (PosGroup | "ALL")[]).map((p) => (
+          {(["ALL", ...POS_CATEGORIES] as (PosCategory | "ALL")[]).map((p) => (
             <button
               key={p}
               onClick={() => setPosFilter(p)}
@@ -140,7 +143,7 @@ export default function FeedbackPage() {
                 posFilter === p ? "bg-blue-700 text-white" : "bg-zinc-100 text-zinc-600"
               }`}
             >
-              {p === "ALL" ? "전체" : p}
+              {p === "ALL" ? "전체" : POS_CATEGORY_LABELS[p]}
             </button>
           ))}
         </div>
@@ -154,11 +157,11 @@ export default function FeedbackPage() {
               <select
                 className={`${input} mt-1`}
                 value={formPos}
-                onChange={(e) => setFormPos(e.target.value as PosGroup)}
+                onChange={(e) => setFormPos(e.target.value as PosCategory)}
               >
-                {POS_GROUPS.map((p) => (
+                {POS_CATEGORIES.map((p) => (
                   <option key={p} value={p}>
-                    {p} · {POS_LABELS[p]}
+                    {POS_CATEGORY_LABELS[p]}
                   </option>
                 ))}
               </select>
@@ -175,24 +178,34 @@ export default function FeedbackPage() {
           </label>
           <input
             className={input}
-            placeholder="제목"
+            placeholder={tab === "position" ? "제목 (비워 두면 AI가 지어요)" : "제목"}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
           <textarea
             className={`${input} resize-none`}
             rows={5}
-            placeholder="내용"
+            placeholder={
+              tab === "position"
+                ? "메모를 편하게 적어 주세요. AI가 포지션 피드백으로 정리해서 올려요."
+                : "내용"
+            }
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
           {error && <p className="text-xs text-red-500">{error}</p>}
           <button
             onClick={submit}
-            disabled={saving || !title.trim() || !body.trim() || !feedbackDate}
+            disabled={
+              saving || (tab === "coach" && !title.trim()) || !body.trim() || !feedbackDate
+            }
             className="w-full rounded-2xl bg-blue-700 py-3 text-sm font-bold text-white shadow-lg shadow-blue-700/20 disabled:opacity-40"
           >
-            {saving ? "핵심 정리하며 저장 중…" : "기록하기"}
+            {saving
+              ? "AI가 정리하는 중…"
+              : tab === "position"
+                ? "AI로 정리해서 올리기"
+                : "기록하기"}
           </button>
         </div>
       )}
@@ -220,7 +233,7 @@ export default function FeedbackPage() {
                 >
                   {a.position && (
                     <span className="mb-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700">
-                      {a.position} · {POS_LABELS[a.position]}
+                      {POS_CATEGORY_LABELS[a.position]}
                     </span>
                   )}
                   <p className="font-semibold">{a.title}</p>
