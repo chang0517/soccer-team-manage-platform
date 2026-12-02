@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import type {
   AnnouncementCategory,
+  AnnouncementPatch,
   AnnouncementRow,
   AppUser,
   CommentRow,
@@ -156,6 +157,8 @@ function createDb(): Database.Database {
       author_name TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'notice',
       feedback_date TEXT,
+      position TEXT,
+      summary TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -247,6 +250,12 @@ function createDb(): Database.Database {
   const reminderCols = db.prepare("PRAGMA table_info(team_reminders)").all() as { name: string }[];
   if (!reminderCols.some((c) => c.name === "member_ids")) {
     db.exec("ALTER TABLE team_reminders ADD COLUMN member_ids TEXT");
+  }
+  const announcementCols = db.prepare("PRAGMA table_info(announcements)").all() as { name: string }[];
+  for (const col of ["position", "summary"]) {
+    if (!announcementCols.some((c) => c.name === col)) {
+      db.exec(`ALTER TABLE announcements ADD COLUMN ${col} TEXT`);
+    }
   }
   const eventCols = db.prepare("PRAGMA table_info(events)").all() as { name: string }[];
   for (const col of ["duty_bag3", "supply_bag", "vest_bag"]) {
@@ -1252,6 +1261,8 @@ type AnnouncementDbRow = {
   author_name: string;
   category: AnnouncementCategory;
   feedback_date: string | null;
+  position: PosGroup | null;
+  summary: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -1264,6 +1275,8 @@ function toAnnouncement(r: AnnouncementDbRow): AnnouncementRow {
     authorName: r.author_name,
     category: r.category,
     feedbackDate: r.feedback_date,
+    position: r.position ?? null,
+    summary: r.summary ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -1290,28 +1303,41 @@ export function createAnnouncement(
   const now = new Date().toISOString();
   const r = getDb()
     .prepare(
-      "INSERT INTO announcements (team_id, title, body, author_name, category, feedback_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO announcements (team_id, title, body, author_name, category, feedback_date, position, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
-    .run(teamId, a.title, a.body, a.authorName, a.category, a.feedbackDate, now, now);
+    .run(
+      teamId,
+      a.title,
+      a.body,
+      a.authorName,
+      a.category,
+      a.feedbackDate,
+      a.position,
+      a.summary,
+      now,
+      now
+    );
   return getAnnouncement(teamId, Number(r.lastInsertRowid))!;
 }
 
-export function updateAnnouncement(
-  teamId: number,
-  id: number,
-  patch: { title: string; body: string; feedbackDate?: string | null }
-) {
+export function updateAnnouncement(teamId: number, id: number, patch: AnnouncementPatch) {
+  const sets = ["title=?", "body=?", "updated_at=?"];
+  const vals: (string | null)[] = [patch.title, patch.body, new Date().toISOString()];
   if (patch.feedbackDate !== undefined) {
-    getDb()
-      .prepare(
-        "UPDATE announcements SET title=?, body=?, feedback_date=?, updated_at=? WHERE id=? AND team_id=?"
-      )
-      .run(patch.title, patch.body, patch.feedbackDate, new Date().toISOString(), id, teamId);
-    return;
+    sets.push("feedback_date=?");
+    vals.push(patch.feedbackDate);
+  }
+  if (patch.position !== undefined) {
+    sets.push("position=?");
+    vals.push(patch.position);
+  }
+  if (patch.summary !== undefined) {
+    sets.push("summary=?");
+    vals.push(patch.summary);
   }
   getDb()
-    .prepare("UPDATE announcements SET title=?, body=?, updated_at=? WHERE id=? AND team_id=?")
-    .run(patch.title, patch.body, new Date().toISOString(), id, teamId);
+    .prepare(`UPDATE announcements SET ${sets.join(", ")} WHERE id=? AND team_id=?`)
+    .run(...vals, id, teamId);
 }
 
 export function deleteAnnouncement(teamId: number, id: number) {

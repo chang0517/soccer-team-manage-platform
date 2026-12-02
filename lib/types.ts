@@ -300,7 +300,13 @@ export interface HistoricalStats {
 // 실리는데, body에 일반 텍스트가 아니라 훈련 세션용 HTML 전체를 그대로
 // 저장해서 상세 페이지에서 샌드박스 iframe으로 렌더링한다.
 // "notice"(일반 공지)에서는 feedbackDate가 항상 null.
-export type AnnouncementCategory = "notice" | "coach_feedback" | "training";
+// "position_feedback"은 코치 피드백과 같은 식이지만 포지션(position)별로 따로 모아 본다.
+// summary는 로컬 LLM이 본문에서 뽑은 핵심 요약(실패하면 null).
+export type AnnouncementCategory =
+  | "notice"
+  | "coach_feedback"
+  | "position_feedback"
+  | "training";
 
 export interface AnnouncementRow {
   id: number;
@@ -309,8 +315,18 @@ export interface AnnouncementRow {
   authorName: string;
   category: AnnouncementCategory;
   feedbackDate: string | null;
+  position: PosGroup | null;
+  summary: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AnnouncementPatch {
+  title: string;
+  body: string;
+  feedbackDate?: string | null;
+  position?: PosGroup | null;
+  summary?: string | null;
 }
 
 // 명예의 전당: 연도별 주장·부주장·총무와 그 해 득점왕·어시왕·클린시트 1등·종합 1위.

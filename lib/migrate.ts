@@ -331,8 +331,8 @@ export async function migrateTeamData(opts: {
     );
     await runConcurrent(announcements, (a) =>
       destPool.query(
-        `INSERT INTO announcements (team_id, title, body, author_name, category, feedback_date, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        `INSERT INTO announcements (team_id, title, body, author_name, category, feedback_date, position, summary, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [
           teamId,
           a.title,
@@ -340,6 +340,8 @@ export async function migrateTeamData(opts: {
           a.author_name,
           a.category ?? "notice",
           a.feedback_date ?? null,
+          a.position ?? null,
+          a.summary ?? null,
           a.created_at,
           a.updated_at,
         ]

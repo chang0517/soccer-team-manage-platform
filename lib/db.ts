@@ -2,6 +2,7 @@ import { withTeamLogo } from "./teamLogos";
 import * as sqlite from "./sqlite";
 import * as pg from "./pg";
 import type {
+  AnnouncementPatch,
   AnnouncementRow,
   AppUser,
   CommentRow,
@@ -414,7 +415,7 @@ export async function createAnnouncement(
 export async function updateAnnouncement(
   teamId: number,
   id: number,
-  patch: { title: string; body: string; feedbackDate?: string | null }
+  patch: AnnouncementPatch
 ) {
   return usePg
     ? pg.updateAnnouncement(teamId, id, patch)

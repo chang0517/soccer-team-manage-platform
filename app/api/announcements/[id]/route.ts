@@ -1,5 +1,9 @@
 import { getSessionUser, requireAdmin } from "@/lib/auth";
 import { deleteAnnouncement, getAnnouncement, updateAnnouncement } from "@/lib/db";
+import { trySummarizeFeedback } from "@/lib/llm";
+import { POS_GROUPS, type AnnouncementPatch } from "@/lib/types";
+
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,
@@ -28,12 +32,24 @@ export async function PATCH(
   if (!title || !text) {
     return Response.json({ error: "제목과 내용을 입력해 주세요." }, { status: 400 });
   }
-  const patch: { title: string; body: string; feedbackDate?: string | null } = {
-    title,
-    body: text,
-  };
+  const patch: AnnouncementPatch = { title, body: text };
   if (body?.feedbackDate !== undefined) {
     patch.feedbackDate = String(body.feedbackDate ?? "").trim() || null;
+  }
+  const existing = await getAnnouncement(admin.teamId, Number(id));
+  if (!existing) return Response.json({ error: "not found" }, { status: 404 });
+  if (existing.category === "position_feedback" && body?.position !== undefined) {
+    if (!POS_GROUPS.includes(body.position)) {
+      return Response.json({ error: "포지션을 선택해 주세요." }, { status: 400 });
+    }
+    patch.position = body.position;
+  }
+  // 피드백 내용이 바뀌었으면 요약도 다시 뽑는다(실패하면 기존 요약 유지).
+  const isFeedback =
+    existing.category === "coach_feedback" || existing.category === "position_feedback";
+  if (isFeedback && (existing.title !== title || existing.body !== text)) {
+    const summary = await trySummarizeFeedback(`${title}\n\n${text}`);
+    if (summary) patch.summary = summary;
   }
   await updateAnnouncement(admin.teamId, Number(id), patch);
   return Response.json({ ok: true });

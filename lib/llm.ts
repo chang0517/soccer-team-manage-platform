@@ -184,3 +184,49 @@ export async function parseMatchNotesViaGateway(
     players,
   };
 }
+
+const FEEDBACK_SUMMARY_PROMPT = `당신은 조기축구 팀의 코치 피드백 글을 정리하는 도우미입니다.
+사용자가 붙여넣는 피드백 글을 읽고, 선수들이 빠르게 훑어볼 수 있도록
+가장 중요한 내용만 뽑아 아래 형식의 JSON 객체 하나로만 답하세요.
+설명, 코드블록, 다른 텍스트 없이 JSON만 출력하세요.
+
+{"points": ["핵심 내용 1", "핵심 내용 2", "핵심 내용 3"]}
+
+규칙:
+- points는 한국어 한 문장씩, 최대 5개. 각 항목은 60자 이내로 짧게 쓰세요.
+- 글에 실제로 적힌 내용만 쓰고, 없는 내용을 지어내거나 추측하지 마세요.
+- 잘한 점, 개선할 점, 다음에 할 일(과제)처럼 행동으로 이어지는 내용을 우선하세요.
+- 인사말·잡담·중복되는 내용은 빼세요.`;
+
+/**
+ * 피드백 본문에서 핵심 내용을 뽑아 줄바꿈으로 구분된 "• ..." 목록 문자열로
+ * 돌려준다. 맥미니 게이트웨이가 꺼져 있거나 모델이 엉뚱한 응답을 하면 던지니
+ * 호출하는 쪽에서 잡아서 요약 없이 저장하도록 처리한다.
+ */
+export async function summarizeFeedbackViaGateway(text: string): Promise<string> {
+  const content = await callOllamaGateway(
+    [
+      { role: "system", content: FEEDBACK_SUMMARY_PROMPT },
+      { role: "user", content: text },
+    ],
+    30000,
+    800
+  );
+  if (looksDegenerate(content)) throw new Error("요약 응답이 올바르지 않아요.");
+  const obj = extractJsonObject(content);
+  const points = (Array.isArray(obj.points) ? obj.points : [])
+    .filter((p): p is string => typeof p === "string" && p.trim().length > 0)
+    .map((p) => p.trim().replace(/^[•\-*]\s*/, ""))
+    .slice(0, 5);
+  if (points.length === 0) throw new Error("요약할 내용을 찾지 못했어요.");
+  return points.map((p) => `• ${p}`).join("\n");
+}
+
+/** 실패해도 글 저장은 막지 않도록 에러를 삼키고 null을 돌려준다. */
+export async function trySummarizeFeedback(text: string): Promise<string | null> {
+  try {
+    return await summarizeFeedbackViaGateway(text);
+  } catch {
+    return null;
+  }
+}
