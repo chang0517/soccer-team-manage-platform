@@ -79,8 +79,8 @@ export default function NoticeListPage() {
           className="pressable card flex flex-col gap-1 p-4 hover:bg-zinc-50"
         >
           <span className="text-2xl">🗣️</span>
-          <span className="text-sm font-extrabold">코치 피드백</span>
-          <span className="text-xs text-zinc-400">날짜별 피드백 모아보기</span>
+          <span className="text-sm font-extrabold">피드백</span>
+          <span className="text-xs text-zinc-400">코치·포지션별 피드백 모아보기</span>
         </Link>
         <Link
           href="/notice/training"

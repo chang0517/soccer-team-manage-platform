@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { confirmSheet } from "@/components/ui/ConfirmSheet";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { useSession } from "@/components/useSession";
-import type { AnnouncementRow } from "@/lib/types";
+import { POS_LABELS, type AnnouncementRow } from "@/lib/types";
 
 export default function NoticeDetailPage({
   params,
@@ -41,12 +41,14 @@ export default function NoticeDetailPage({
   if (!item) return <PageSkeleton />;
 
   const isAdmin = user?.role === "admin";
-  const isCoachFeedback = item.category === "coach_feedback";
+  const isCoachFeedback =
+    item.category === "coach_feedback" || item.category === "position_feedback";
+  const isPosition = item.category === "position_feedback";
   const isTraining = item.category === "training";
   const hasDate = isCoachFeedback || isTraining;
   const backHref = isCoachFeedback ? "/notice/coach" : isTraining ? "/notice/training" : "/notice";
   const backLabel = isCoachFeedback
-    ? "← 코치 피드백 목록"
+    ? "← 피드백 목록"
     : isTraining
       ? "← 훈련 세션 목록"
       : "← 게시판";
@@ -125,7 +127,8 @@ export default function NoticeDetailPage({
               <div>
                 {isCoachFeedback && (
                   <span className="mb-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700">
-                    🗣️ 코치 피드백
+                    🗣️ {isPosition ? "포지션별 피드백" : "코치 피드백"}
+                    {item.position ? ` · ${item.position} ${POS_LABELS[item.position]}` : ""}
                   </span>
                 )}
                 {isTraining && (
@@ -155,6 +158,12 @@ export default function NoticeDetailPage({
                 ? new Date(`${item.feedbackDate}T00:00:00`).toLocaleDateString("ko-KR")
                 : new Date(item.createdAt).toLocaleString("ko-KR")}
             </p>
+            {isCoachFeedback && item.summary && (
+              <div className="mt-4 rounded-2xl bg-blue-50/70 p-3.5 ring-1 ring-blue-100">
+                <p className="text-xs font-bold text-blue-700">✨ 핵심 요약</p>
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed">{item.summary}</p>
+              </div>
+            )}
             {isTraining ? (
               <iframe
                 title={item.title}

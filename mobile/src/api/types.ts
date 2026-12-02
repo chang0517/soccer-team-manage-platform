@@ -112,7 +112,7 @@ export interface CommentRow {
   createdAt: string;
 }
 
-export type AnnouncementCategory = "notice" | "coach_feedback";
+export type AnnouncementCategory = "notice" | "coach_feedback" | "position_feedback" | "training";
 
 export interface AnnouncementRow {
   id: number;
@@ -121,6 +121,8 @@ export interface AnnouncementRow {
   authorName: string;
   category: AnnouncementCategory;
   feedbackDate: string | null;
+  position?: PosGroup | null;
+  summary?: string | null;
   createdAt: string;
   updatedAt: string;
 }

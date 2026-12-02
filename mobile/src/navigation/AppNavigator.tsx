@@ -30,7 +30,7 @@ export default function AppNavigator() {
       <Stack.Screen
         name="CoachFeedback"
         component={CoachFeedbackScreen}
-        options={{ title: "코치 피드백" }}
+        options={{ title: "피드백" }}
       />
       <Stack.Screen name="Admin" component={AdminScreen} options={{ title: "가입 승인" }} />
       <Stack.Screen

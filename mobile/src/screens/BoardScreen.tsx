@@ -100,7 +100,7 @@ export default function BoardScreen() {
             onPress={() => navigation.navigate("CoachFeedback")}
             style={styles.coachLink}
           >
-            <Text style={styles.coachLinkText}>🗣️ 코치 피드백 보기 →</Text>
+            <Text style={styles.coachLinkText}>🗣️ 피드백 보기 →</Text>
           </Pressable>
           {showForm && (
             <View style={styles.formCard}>

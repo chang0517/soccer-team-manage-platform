@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from "pg";
 import type {
   AnnouncementCategory,
+  AnnouncementPatch,
   AnnouncementRow,
   AppUser,
   CommentRow,
@@ -177,6 +178,8 @@ async function createTables(client: PoolClient) {
       author_name TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'notice',
       feedback_date TEXT,
+      position TEXT,
+      summary TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
@@ -283,6 +286,8 @@ const ADDED_COLUMNS: [table: string, column: string, ddl: string][] = [
   ["teams", "calendar_token", "TEXT"],
   ["team_reminders", "member_ids", "TEXT"],
   ["events", "mvp_result_notified", "BOOLEAN NOT NULL DEFAULT false"],
+  ["announcements", "position", "TEXT"],
+  ["announcements", "summary", "TEXT"],
 ];
 
 async function historicalPkHasYear(q: Pool | PoolClient): Promise<boolean> {
@@ -1448,6 +1453,8 @@ function toAnnouncement(r: {
   author_name: string;
   category: AnnouncementCategory;
   feedback_date: string | null;
+  position: PosGroup | null;
+  summary: string | null;
   created_at: string;
   updated_at: string;
 }): AnnouncementRow {
@@ -1458,6 +1465,8 @@ function toAnnouncement(r: {
     authorName: r.author_name,
     category: r.category,
     feedbackDate: r.feedback_date,
+    position: r.position ?? null,
+    summary: r.summary ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -1490,28 +1499,27 @@ export async function createAnnouncement(
 ): Promise<AnnouncementRow> {
   const pool = await ready();
   const { rows } = await pool.query(
-    "INSERT INTO announcements (team_id, title, body, author_name, category, feedback_date) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-    [teamId, a.title, a.body, a.authorName, a.category, a.feedbackDate]
+    "INSERT INTO announcements (team_id, title, body, author_name, category, feedback_date, position, summary) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+    [teamId, a.title, a.body, a.authorName, a.category, a.feedbackDate, a.position, a.summary]
   );
   return (await getAnnouncement(teamId, rows[0].id))!;
 }
 
-export async function updateAnnouncement(
-  teamId: number,
-  id: number,
-  patch: { title: string; body: string; feedbackDate?: string | null }
-) {
+export async function updateAnnouncement(teamId: number, id: number, patch: AnnouncementPatch) {
   const pool = await ready();
-  if (patch.feedbackDate !== undefined) {
-    await pool.query(
-      "UPDATE announcements SET title=$1, body=$2, feedback_date=$3, updated_at=now() WHERE id=$4 AND team_id=$5",
-      [patch.title, patch.body, patch.feedbackDate, id, teamId]
-    );
-    return;
-  }
+  const sets = ["title=$1", "body=$2", "updated_at=now()"];
+  const vals: (string | number | null)[] = [patch.title, patch.body];
+  const add = (col: string, v: string | null) => {
+    vals.push(v);
+    sets.push(`${col}=$${vals.length}`);
+  };
+  if (patch.feedbackDate !== undefined) add("feedback_date", patch.feedbackDate);
+  if (patch.position !== undefined) add("position", patch.position);
+  if (patch.summary !== undefined) add("summary", patch.summary);
+  vals.push(id, teamId);
   await pool.query(
-    "UPDATE announcements SET title=$1, body=$2, updated_at=now() WHERE id=$3 AND team_id=$4",
-    [patch.title, patch.body, id, teamId]
+    `UPDATE announcements SET ${sets.join(", ")} WHERE id=$${vals.length - 1} AND team_id=$${vals.length}`,
+    vals
   );
 }
 
