@@ -121,7 +121,7 @@ export interface AnnouncementRow {
   authorName: string;
   category: AnnouncementCategory;
   feedbackDate: string | null;
-  position?: PosGroup | null;
+  position?: PosCategory | null;
   summary?: string | null;
   createdAt: string;
   updatedAt: string;

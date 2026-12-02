@@ -17,6 +17,7 @@ import type {
   Poll,
   PollOption,
   PollVoteRow,
+  PosCategory,
   PosGroup,
   QuarterRecordEntry,
   RecordRow,
@@ -1261,7 +1262,7 @@ type AnnouncementDbRow = {
   author_name: string;
   category: AnnouncementCategory;
   feedback_date: string | null;
-  position: PosGroup | null;
+  position: PosCategory | null;
   summary: string | null;
   created_at: string;
   updated_at: string;

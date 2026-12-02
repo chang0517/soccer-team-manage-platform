@@ -12,8 +12,10 @@ import {
 } from "react-native";
 import { useAuth } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
-import type { AnnouncementRow, PosGroup } from "../api/types";
-import { POS_GROUPS, POS_LABELS } from "../constants";
+import type { AnnouncementRow, PosCategory } from "../api/types";
+import { POS_CATEGORY_LABELS } from "../constants";
+
+const POS_CATEGORIES: PosCategory[] = ["ATT", "MID", "DEF"];
 import { colors } from "../theme";
 import type { AppStackParamList } from "../navigation/types";
 
@@ -38,8 +40,8 @@ export default function CoachFeedbackScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("coach");
-  const [posFilter, setPosFilter] = useState<PosGroup | "ALL">("ALL");
-  const [formPos, setFormPos] = useState<PosGroup>("ST");
+  const [posFilter, setPosFilter] = useState<PosCategory | "ALL">("ALL");
+  const [formPos, setFormPos] = useState<PosCategory>("ATT");
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -65,7 +67,8 @@ export default function CoachFeedbackScreen() {
   );
 
   const submit = async () => {
-    if (!title.trim() || !body.trim() || !feedbackDate) return;
+    // 포지션별 피드백은 제목을 비워 두면 AI가 지어 준다.
+    if ((tab === "coach" && !title.trim()) || !body.trim() || !feedbackDate) return;
     setSaving(true);
     setFormError("");
     try {
@@ -105,6 +108,7 @@ export default function CoachFeedbackScreen() {
   }
 
   const category = tab === "coach" ? "coach_feedback" : "position_feedback";
+  const blocked = saving || (tab === "coach" && !title.trim()) || !body.trim() || !feedbackDate;
   const feedback = items.filter(
     (a) =>
       a.category === category &&
@@ -148,14 +152,14 @@ export default function CoachFeedbackScreen() {
 
       {tab === "position" && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {(["ALL", ...POS_GROUPS] as (PosGroup | "ALL")[]).map((p) => (
+          {(["ALL", ...POS_CATEGORIES] as (PosCategory | "ALL")[]).map((p) => (
             <Pressable
               key={p}
               onPress={() => setPosFilter(p)}
               style={[styles.chip, posFilter === p && styles.chipActive]}
             >
               <Text style={[styles.chipText, posFilter === p && styles.chipTextActive]}>
-                {p === "ALL" ? "전체" : p}
+                {p === "ALL" ? "전체" : POS_CATEGORY_LABELS[p]}
               </Text>
             </Pressable>
           ))}
@@ -168,13 +172,15 @@ export default function CoachFeedbackScreen() {
             <>
               <Text style={styles.smallLabel}>포지션</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {POS_GROUPS.map((p) => (
+                {POS_CATEGORIES.map((p) => (
                   <Pressable
                     key={p}
                     onPress={() => setFormPos(p)}
                     style={[styles.chip, formPos === p && styles.chipActive]}
                   >
-                    <Text style={[styles.chipText, formPos === p && styles.chipTextActive]}>{p}</Text>
+                    <Text style={[styles.chipText, formPos === p && styles.chipTextActive]}>
+                      {POS_CATEGORY_LABELS[p]}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
@@ -189,13 +195,17 @@ export default function CoachFeedbackScreen() {
           />
           <TextInput
             style={styles.input}
-            placeholder="제목"
+            placeholder={tab === "position" ? "제목 (비워 두면 AI가 지어요)" : "제목"}
             value={title}
             onChangeText={setTitle}
           />
           <TextInput
             style={[styles.input, styles.textArea]}
-            placeholder="내용"
+            placeholder={
+              tab === "position"
+                ? "메모를 편하게 적어 주세요. AI가 포지션 피드백으로 정리해서 올려요."
+                : "내용"
+            }
             value={body}
             onChangeText={setBody}
             multiline
@@ -204,13 +214,10 @@ export default function CoachFeedbackScreen() {
           {formError ? <Text style={styles.error}>{formError}</Text> : null}
           <Pressable
             onPress={submit}
-            disabled={saving || !title.trim() || !body.trim() || !feedbackDate}
-            style={[
-              styles.button,
-              (saving || !title.trim() || !body.trim() || !feedbackDate) && { opacity: 0.4 },
-            ]}
+            disabled={blocked}
+            style={[styles.button, blocked && { opacity: 0.4 }]}
           >
-            <Text style={styles.buttonText}>{saving ? "핵심 정리하며 저장 중…" : "기록하기"}</Text>
+            <Text style={styles.buttonText}>{saving ? "AI가 정리하는 중…" : tab === "position" ? "AI로 정리해서 올리기" : "기록하기"}</Text>
           </Pressable>
         </View>
       )}
@@ -232,7 +239,7 @@ export default function CoachFeedbackScreen() {
             >
               {a.position && (
                 <Text style={styles.posBadge}>
-                  {a.position} · {POS_LABELS[a.position]}
+                  {POS_CATEGORY_LABELS[a.position]}
                 </Text>
               )}
               <Text style={styles.cardTitle}>{a.title}</Text>
