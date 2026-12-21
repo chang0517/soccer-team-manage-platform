@@ -127,12 +127,23 @@ function cleanSheetUnitFor(pos: PosGroup): number {
  * 스쿼드나 쿼터 기록이 없는 경기(과거 기록 일괄 입력 등)는 이 계산에서
  * 제외되고, computeRanking이 경기 전체 무실점 여부로 대신 처리한다.
  */
-export function computeQuarterCleanUnits(
+export interface QuarterCleanBreakdown {
+  /** GK·센터백·윙백으로 무실점 쿼터를 뛴 양(쿼터 수, 전·후반 나눠 뛴 쿼터는 0.5). */
+  defence: number;
+  /** 수비형 미드필더로 무실점 쿼터를 뛴 양(같은 단위). */
+  dm: number;
+}
+
+/**
+ * 선수별로 무실점 쿼터를 뛴 양을 포지션 종류별로 따로 센다. 점수는 종류마다 다른 배율
+ * (팀 설정의 클린시트 점수)을 곱해야 해서 합치지 않고 나눠서 돌려준다.
+ */
+export function computeQuarterCleanBreakdown(
   events: EventItem[],
   members: Member[]
-): Map<number, number> {
+): Map<number, QuarterCleanBreakdown> {
   const memberById = new Map(members.map((m) => [m.id, m]));
-  const result = new Map<number, number>();
+  const result = new Map<number, QuarterCleanBreakdown>();
 
   for (const ev of events) {
     if (!ev.squad || !ev.recordLog) continue;
@@ -140,11 +151,12 @@ export function computeQuarterCleanUnits(
       const log = ev.recordLog[i];
       if (!log || log.conceded !== 0) continue;
       for (const slot of ev.squad.quarters[i].starters) {
-        const isSplit = slot.memberId2 !== undefined && slot.memberId2 !== null;
+        // 전·후반을 나눈 자리는 한쪽이 비어 있어도(memberId2가 null) 각자 반쪽만 뛴 것으로 센다.
+        const isSplit = slot.memberId2 !== undefined;
         const shares: { memberId: number; weight: number }[] = isSplit
           ? [
               ...(slot.memberId != null ? [{ memberId: slot.memberId, weight: 0.5 }] : []),
-              { memberId: slot.memberId2 as number, weight: 0.5 },
+              ...(slot.memberId2 != null ? [{ memberId: slot.memberId2, weight: 0.5 }] : []),
             ]
           : slot.memberId != null
             ? [{ memberId: slot.memberId, weight: 1 }]
@@ -154,15 +166,28 @@ export function computeQuarterCleanUnits(
           if (!member) continue;
           const pos = slotFinalPosition(slot.slotId);
           if (!pos) continue;
-          const unit = cleanSheetUnitFor(pos);
-          if (unit === 0) continue;
-          const add = unit * weight;
-          result.set(memberId, (result.get(memberId) ?? 0) + add);
+          const kind = cleanSheetUnitFor(pos) === 1 ? "defence" : cleanSheetUnitFor(pos) === 0.5 ? "dm" : null;
+          if (!kind) continue;
+          const cur = result.get(memberId) ?? { defence: 0, dm: 0 };
+          cur[kind] += weight;
+          result.set(memberId, cur);
         }
       }
     }
   }
   return result;
+}
+
+/** 화면 표시용 클린시트 횟수(유닛): 수비진 쿼터는 1, 수비형 미드필더 쿼터는 0.5로 센다. */
+export function computeQuarterCleanUnits(
+  events: EventItem[],
+  members: Member[]
+): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const [id, b] of computeQuarterCleanBreakdown(events, members)) {
+    out.set(id, b.defence + b.dm * 0.5);
+  }
+  return out;
 }
 
 /**
@@ -258,10 +283,11 @@ export function computeRanking(
     // 단위로 따로 계산하므로, 그 데이터가 없는 경기(과거 기록 일괄 입력 등)에
     // 한해서만 경기 전체 무실점 여부로 "경기 단위" 횟수·점수를 매긴다.
     if (r.played && ev && !(ev.squad && ev.recordLog) && ev.conceded === 0) {
-      if (r.position === "GK" || r.position === "CB" || r.position === "WB") {
+      // 그 종류의 클린시트 점수가 0이면 점수도, 횟수(CS 열)도 올리지 않는다.
+      if ((r.position === "GK" || r.position === "CB" || r.position === "WB") && rules.cleanSheetDefence > 0) {
         row.cleanCount += 1;
         row.cleanPts += rules.cleanSheetDefence;
-      } else if (r.position === "DM") {
+      } else if (r.position === "DM" && rules.cleanSheetDm > 0) {
         row.cleanCount += 0.5;
         row.cleanPts += rules.cleanSheetDm;
       }
@@ -273,11 +299,18 @@ export function computeRanking(
   // 더한다 — 그래야 로테이션으로 쿼터 일부만 뛰어도 "그 쿼터는 지켰다"고
   // 온전히 표시되면서, 온 경기(4쿼터)를 다 지킨 경우의 점수는 예전 "경기
   // 단위" 점수(1.25점/0.625점)와 정확히 같아진다.
-  for (const [memberId, units] of computeQuarterCleanUnits(scopedEvents, members)) {
+  // 수비진과 수비형 미드필더는 각자 팀 설정의 점수(cleanSheetDefence / cleanSheetDm)를 쓴다.
+  // 점수가 0이면 그 포지션의 클린시트는 점수에도 횟수(CS 열)에도 넣지 않는다.
+  for (const [memberId, b] of computeQuarterCleanBreakdown(scopedEvents, members)) {
     const row = rows.get(memberId);
-    if (row) {
-      row.cleanCount += units;
-      row.cleanPts += units * (rules.cleanSheetDefence / QUARTER_COUNT);
+    if (!row) continue;
+    if (rules.cleanSheetDefence > 0) {
+      row.cleanCount += b.defence;
+      row.cleanPts += b.defence * (rules.cleanSheetDefence / QUARTER_COUNT);
+    }
+    if (rules.cleanSheetDm > 0) {
+      row.cleanCount += b.dm * 0.5;
+      row.cleanPts += b.dm * (rules.cleanSheetDm / QUARTER_COUNT);
     }
   }
 
