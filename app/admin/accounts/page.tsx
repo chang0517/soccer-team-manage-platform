@@ -84,6 +84,41 @@ export default function AccountsPage() {
     }
   };
 
+  const changeRole = async (a: Account) => {
+    const next = a.role === "admin" ? "player" : "admin";
+    if (
+      !(await confirmSheet({
+        title:
+          next === "admin"
+            ? `${a.displayName}님을 운영진으로 지정할까요?`
+            : `${a.displayName}님을 운영진에서 뺄까요?`,
+        description:
+          next === "admin"
+            ? "일정·스쿼드·기록 수정과 가입 승인 같은 운영진 기능을 쓸 수 있게 돼요."
+            : "운영진 기능을 더 이상 쓸 수 없고 일반 팀원이 돼요.",
+        confirmText: next === "admin" ? "운영진 지정" : "운영진 해제",
+        destructive: next === "player",
+      }))
+    )
+      return;
+    setBusyId(a.id);
+    try {
+      const res = await fetch("/api/admin/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: a.id, role: next }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "권한을 바꾸지 못했어요.");
+      toast.success(next === "admin" ? `${a.displayName}님을 운영진으로 지정했어요` : `${a.displayName}님을 운영진에서 뺐어요`);
+      load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "권한을 바꾸지 못했어요.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const q = query.trim().toLowerCase();
   const shown = accounts.filter(
     (a) =>
@@ -101,7 +136,7 @@ export default function AccountsPage() {
       <div>
         <h1 className="text-[22px] font-extrabold tracking-tight">계정 관리</h1>
         <p className="mt-1 text-sm text-zinc-500">
-          가입된 계정 {accounts.length}개 · 장난이나 중복으로 만든 계정을 지울 수 있어요.
+          가입된 계정 {accounts.length}개 · 운영진 지정·해제와, 장난이나 중복으로 만든 계정 삭제를 할 수 있어요.
         </p>
       </div>
       <input
@@ -126,13 +161,28 @@ export default function AccountsPage() {
             {a.id === user.id ? (
               <span className="shrink-0 text-xs text-zinc-400">나</span>
             ) : (
-              <button
-                onClick={() => remove(a)}
-                disabled={busyId === a.id}
-                className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-500 disabled:opacity-40"
-              >
-                {busyId === a.id ? "삭제 중…" : "삭제"}
-              </button>
+              <div className="flex shrink-0 gap-1.5">
+                {a.status === "approved" && (
+                  <button
+                    onClick={() => changeRole(a)}
+                    disabled={busyId === a.id}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-40 ${
+                      a.role === "admin"
+                        ? "border-zinc-200 text-zinc-600"
+                        : "border-blue-200 bg-blue-50 text-blue-700"
+                    }`}
+                  >
+                    {a.role === "admin" ? "운영진 해제" : "운영진 지정"}
+                  </button>
+                )}
+                <button
+                  onClick={() => remove(a)}
+                  disabled={busyId === a.id}
+                  className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-500 disabled:opacity-40"
+                >
+                  {busyId === a.id ? "처리 중…" : "삭제"}
+                </button>
+              </div>
             )}
           </li>
         ))}
