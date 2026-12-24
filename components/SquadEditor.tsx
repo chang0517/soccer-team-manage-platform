@@ -8,9 +8,10 @@ import { haptic } from "@/components/ui/haptic";
 import {
   asDraft,
   fillEmptySlots,
-  FORMATION_SLOTS,
+  formationSlots,
   memberQuarterRoles,
   memberSlotsInQuarter,
+  slotInfo,
   SLOT_CATEGORY_COLORS,
   SQUAD_APPROVAL_THRESHOLD,
   slotFit,
@@ -26,7 +27,7 @@ type Sel = { t: "slot"; id: string; half: Half } | { t: "bench"; mid: number } |
 
 const POS_ORDER = ["GK", "CB", "WB", "DM", "AM", "WG", "ST"];
 const fmtCount = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
-const slotLabel = (id: string) => FORMATION_SLOTS.find((s) => s.id === id)?.label ?? id;
+const slotLabel = (id: string) => slotInfo(id)?.label ?? id;
 
 /**
  * 스쿼드 편집 — 선수를 누르고 → 바꿀 자리나 벤치 선수를 누르는 "탭-탭"
@@ -668,7 +669,7 @@ export default function SquadEditor({
             <div className="absolute inset-2.5 rounded-xl border-2 border-blue-300/45" />
             <div className="absolute left-2.5 right-2.5 top-1/2 border-t-2 border-blue-300/45" />
             <div className="absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-300/45" />
-            {FORMATION_SLOTS.map((slot) => {
+            {formationSlots(squad.formation).map((slot) => {
               const a = assignOf(slot.id);
               const split = a?.memberId2 !== undefined;
               const isSel = sel?.t === "slot" && sel.id === slot.id;
@@ -818,7 +819,7 @@ export default function SquadEditor({
                     const spots = memberSlotsInQuarter(squad.quarters[i].starters, m.id);
                     const slot = spots[0]?.slot;
                     const firstHalf = spots[0]?.half;
-                    const cat = slot ? FORMATION_SLOTS.find((d) => d.id === slot.slotId)?.category : null;
+                    const cat = slot ? slotInfo(slot.slotId)?.category : null;
                     const colors = cat ? SLOT_CATEGORY_COLORS[cat] : null;
                     const label = spots
                       .map((p) => `${slotLabel(p.slot.slotId)}${p.half === "full" ? "" : "½"}`)

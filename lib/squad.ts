@@ -17,31 +17,221 @@ export function isSquadConfirmed(squad: SquadData | null | undefined): boolean {
 
 export type SlotCategory = "GK" | "DF" | "MF" | "FW";
 
-export interface SlotDef {
+/** 자리(슬롯)의 성격. 어느 포메이션에서든 같은 id는 같은 성격이다. */
+export interface SlotInfo {
   id: string;
   accepts: PosGroup[];
   label: string;
   category: SlotCategory;
+  /** 클린시트 판정용 확정 포지션 — 오직 그 자리 자체가 GK·CB·WB·DM일 때만 있다. */
+  finalPos: PosGroup | "";
+}
+
+export interface SlotDef extends SlotInfo {
   x: number;
   y: number;
 }
 
-// 4-1-2-2-1: GK 1 / CB·WB 4 / DM 1 / (DM·AM) 2 / (WG·AM) 2 / ST 1
-// 수미 한 명이 뒤에서 지키고 그 앞 두 명의 CM이 박스투박스, 좌우 두 명은
-// 공미·윙어 겸업으로 폭과 침투를 담당, 최전방엔 스트라이커 한 명만 둔다.
-export const FORMATION_SLOTS: SlotDef[] = [
-  { id: "GK", accepts: ["GK"], label: "GK", category: "GK", x: 50, y: 91 },
-  { id: "LB", accepts: ["WB"], label: "LB", category: "DF", x: 13, y: 72 },
-  { id: "LCB", accepts: ["CB"], label: "CB", category: "DF", x: 37, y: 77 },
-  { id: "RCB", accepts: ["CB"], label: "CB", category: "DF", x: 63, y: 77 },
-  { id: "RB", accepts: ["WB"], label: "RB", category: "DF", x: 87, y: 72 },
-  { id: "DM", accepts: ["DM"], label: "DM", category: "MF", x: 50, y: 60 },
-  { id: "LCM", accepts: ["DM", "AM"], label: "CM", category: "MF", x: 30, y: 46 },
-  { id: "RCM", accepts: ["DM", "AM"], label: "CM", category: "MF", x: 70, y: 46 },
-  { id: "LW", accepts: ["WG", "AM"], label: "LW", category: "FW", x: 16, y: 26 },
-  { id: "RW", accepts: ["WG", "AM"], label: "RW", category: "FW", x: 84, y: 26 },
-  { id: "ST", accepts: ["ST"], label: "ST", category: "FW", x: 50, y: 13 },
+// 화면·기록에서 자리를 늘어놓는 순서(뒤→앞, 왼쪽→오른쪽)도 이 목록의 순서를 따른다.
+export const SLOT_CATALOG: SlotInfo[] = [
+  { id: "GK", accepts: ["GK"], label: "GK", category: "GK", finalPos: "GK" },
+  { id: "LB", accepts: ["WB"], label: "LB", category: "DF", finalPos: "WB" },
+  { id: "LWB", accepts: ["WB"], label: "LWB", category: "DF", finalPos: "WB" },
+  { id: "LCB", accepts: ["CB"], label: "CB", category: "DF", finalPos: "CB" },
+  { id: "CB", accepts: ["CB"], label: "CB", category: "DF", finalPos: "CB" },
+  { id: "RCB", accepts: ["CB"], label: "CB", category: "DF", finalPos: "CB" },
+  { id: "RB", accepts: ["WB"], label: "RB", category: "DF", finalPos: "WB" },
+  { id: "RWB", accepts: ["WB"], label: "RWB", category: "DF", finalPos: "WB" },
+  { id: "DM", accepts: ["DM"], label: "DM", category: "MF", finalPos: "DM" },
+  { id: "LDM", accepts: ["DM"], label: "DM", category: "MF", finalPos: "DM" },
+  { id: "RDM", accepts: ["DM"], label: "DM", category: "MF", finalPos: "DM" },
+  { id: "LM", accepts: ["WG", "AM"], label: "LM", category: "MF", finalPos: "" },
+  { id: "LCM", accepts: ["DM", "AM"], label: "CM", category: "MF", finalPos: "" },
+  { id: "AM", accepts: ["AM", "WG"], label: "AM", category: "MF", finalPos: "" },
+  { id: "RCM", accepts: ["DM", "AM"], label: "CM", category: "MF", finalPos: "" },
+  { id: "RM", accepts: ["WG", "AM"], label: "RM", category: "MF", finalPos: "" },
+  { id: "LW", accepts: ["WG", "AM"], label: "LW", category: "FW", finalPos: "" },
+  { id: "LS", accepts: ["ST"], label: "ST", category: "FW", finalPos: "" },
+  { id: "ST", accepts: ["ST"], label: "ST", category: "FW", finalPos: "" },
+  { id: "RS", accepts: ["ST"], label: "ST", category: "FW", finalPos: "" },
+  { id: "RW", accepts: ["WG", "AM"], label: "RW", category: "FW", finalPos: "" },
 ];
+
+const SLOT_BY_ID = new Map(SLOT_CATALOG.map((s, i) => [s.id, { info: s, order: i }]));
+
+export function slotInfo(slotId: string): SlotInfo | undefined {
+  return SLOT_BY_ID.get(slotId)?.info;
+}
+
+/** 자리를 보여줄 때의 정렬 순서(카탈로그 순서). 모르는 자리는 맨 뒤. */
+export function slotOrder(slotId: string): number {
+  return SLOT_BY_ID.get(slotId)?.order ?? 999;
+}
+
+export interface Formation {
+  id: string;
+  /** 한 줄 설명 */
+  note: string;
+  slots: { id: string; x: number; y: number }[];
+}
+
+export const DEFAULT_FORMATION = "4-1-2-2-1";
+
+// 좌표는 필드 위에서의 위치(%): x는 왼→오, y는 위(상대 골대)→아래(우리 골대).
+export const FORMATIONS: Formation[] = [
+  {
+    // 수미 한 명이 뒤에서 지키고 그 앞 두 명의 CM이 박스투박스, 좌우 두 명은 공미·윙어
+    // 겸업으로 폭과 침투를 담당, 최전방엔 스트라이커 한 명만 둔다.
+    id: "4-1-2-2-1",
+    note: "수미 1 · CM 2 · 윙 2 · 원톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LB", x: 13, y: 72 },
+      { id: "LCB", x: 37, y: 77 },
+      { id: "RCB", x: 63, y: 77 },
+      { id: "RB", x: 87, y: 72 },
+      { id: "DM", x: 50, y: 60 },
+      { id: "LCM", x: 30, y: 46 },
+      { id: "RCM", x: 70, y: 46 },
+      { id: "LW", x: 16, y: 26 },
+      { id: "RW", x: 84, y: 26 },
+      { id: "ST", x: 50, y: 13 },
+    ],
+  },
+  {
+    id: "4-4-2",
+    note: "미드필더 4 · 투톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LB", x: 13, y: 72 },
+      { id: "LCB", x: 37, y: 77 },
+      { id: "RCB", x: 63, y: 77 },
+      { id: "RB", x: 87, y: 72 },
+      { id: "LM", x: 13, y: 46 },
+      { id: "LCM", x: 37, y: 50 },
+      { id: "RCM", x: 63, y: 50 },
+      { id: "RM", x: 87, y: 46 },
+      { id: "LS", x: 36, y: 17 },
+      { id: "RS", x: 64, y: 17 },
+    ],
+  },
+  {
+    id: "4-3-3",
+    note: "수미 1 · CM 2 · 스리톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LB", x: 13, y: 72 },
+      { id: "LCB", x: 37, y: 77 },
+      { id: "RCB", x: 63, y: 77 },
+      { id: "RB", x: 87, y: 72 },
+      { id: "DM", x: 50, y: 60 },
+      { id: "LCM", x: 30, y: 46 },
+      { id: "RCM", x: 70, y: 46 },
+      { id: "LW", x: 16, y: 20 },
+      { id: "ST", x: 50, y: 13 },
+      { id: "RW", x: 84, y: 20 },
+    ],
+  },
+  {
+    id: "4-2-3-1",
+    note: "더블 수미 · 공미 라인 3 · 원톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LB", x: 13, y: 72 },
+      { id: "LCB", x: 37, y: 77 },
+      { id: "RCB", x: 63, y: 77 },
+      { id: "RB", x: 87, y: 72 },
+      { id: "LDM", x: 36, y: 58 },
+      { id: "RDM", x: 64, y: 58 },
+      { id: "LW", x: 16, y: 36 },
+      { id: "AM", x: 50, y: 33 },
+      { id: "RW", x: 84, y: 36 },
+      { id: "ST", x: 50, y: 13 },
+    ],
+  },
+  {
+    id: "3-5-2",
+    note: "스리백 · 윙백 2 · 미드 3 · 투톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LCB", x: 26, y: 72 },
+      { id: "CB", x: 50, y: 72 },
+      { id: "RCB", x: 74, y: 72 },
+      { id: "LWB", x: 10, y: 54 },
+      { id: "RWB", x: 90, y: 54 },
+      { id: "DM", x: 50, y: 58 },
+      { id: "LCM", x: 32, y: 42 },
+      { id: "RCM", x: 68, y: 42 },
+      { id: "LS", x: 36, y: 17 },
+      { id: "RS", x: 64, y: 17 },
+    ],
+  },
+  {
+    id: "3-4-3",
+    note: "스리백 · 윙백 2 · CM 2 · 스리톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LCB", x: 26, y: 72 },
+      { id: "CB", x: 50, y: 72 },
+      { id: "RCB", x: 74, y: 72 },
+      { id: "LWB", x: 10, y: 54 },
+      { id: "LCM", x: 38, y: 52 },
+      { id: "RCM", x: 62, y: 52 },
+      { id: "RWB", x: 90, y: 54 },
+      { id: "LW", x: 18, y: 24 },
+      { id: "ST", x: 50, y: 14 },
+      { id: "RW", x: 82, y: 24 },
+    ],
+  },
+  {
+    id: "5-3-2",
+    note: "파이브백 · 미드 3 · 투톱",
+    slots: [
+      { id: "GK", x: 50, y: 91 },
+      { id: "LWB", x: 9, y: 60 },
+      { id: "LCB", x: 26, y: 72 },
+      { id: "CB", x: 50, y: 72 },
+      { id: "RCB", x: 74, y: 72 },
+      { id: "RWB", x: 91, y: 60 },
+      { id: "DM", x: 50, y: 56 },
+      { id: "LCM", x: 32, y: 42 },
+      { id: "RCM", x: 68, y: 42 },
+      { id: "LS", x: 36, y: 17 },
+      { id: "RS", x: 64, y: 17 },
+    ],
+  },
+];
+
+const FORMATION_BY_ID = new Map(FORMATIONS.map((f) => [f.id, f]));
+
+export function getFormation(id?: string | null): Formation {
+  return FORMATION_BY_ID.get(id ?? "") ?? FORMATION_BY_ID.get(DEFAULT_FORMATION)!;
+}
+
+export function isFormationId(id: unknown): id is string {
+  return typeof id === "string" && FORMATION_BY_ID.has(id);
+}
+
+/** 포메이션의 자리 목록(성격 + 필드 위 좌표). */
+export function formationSlots(id?: string | null): SlotDef[] {
+  return getFormation(id).slots.map((s) => ({ ...SLOT_BY_ID.get(s.id)!.info, x: s.x, y: s.y }));
+}
+
+// 예전 코드가 쓰던 기본 포메이션(4-1-2-2-1)의 자리 목록.
+export const FORMATION_SLOTS: SlotDef[] = formationSlots(DEFAULT_FORMATION);
+
+/** 스쿼드가 쓰는 포메이션 id(없으면 기본). */
+export function squadFormation(squad: { formation?: string } | null | undefined): string {
+  return getFormation(squad?.formation).id;
+}
+
+/** 모든 쿼터의 자리 구성이 그 스쿼드의 포메이션과 맞는지. */
+export function isSquadShapeValid(squad: SquadData): boolean {
+  const ids = new Set(getFormation(squad.formation).slots.map((s) => s.id));
+  return squad.quarters.every(
+    (q) => Array.isArray(q.starters) && q.starters.every((s) => ids.has(s.slotId))
+  );
+}
 
 export const SLOT_CATEGORY_COLORS: Record<
   SlotCategory,
@@ -54,7 +244,7 @@ export const SLOT_CATEGORY_COLORS: Record<
 };
 
 export function slotAccepts(slotId: string): PosGroup[] {
-  return FORMATION_SLOTS.find((s) => s.id === slotId)?.accepts ?? [];
+  return slotInfo(slotId)?.accepts ?? [];
 }
 
 /**
@@ -87,11 +277,7 @@ export function slotPositionFor(slotId: string, member: Member): PosGroup | "" {
  * 경우에만 수미로 인정한다.
  */
 export function slotFinalPosition(slotId: string): PosGroup | "" {
-  if (slotId === "GK") return "GK";
-  if (slotId === "LB" || slotId === "RB") return "WB";
-  if (slotId === "LCB" || slotId === "RCB") return "CB";
-  if (slotId === "DM") return "DM";
-  return "";
+  return slotInfo(slotId)?.finalPos ?? "";
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -297,14 +483,16 @@ function seatLine(
  * - 한 사람당 최대 3쿼터 — 그 라인 인원이 모자라면 남는 자리는 빈칸.
  * - 다른 라인 선수로 빈자리를 메우지 않는다(수비수가 공격 자리에 가는 일 없음).
  */
-export function generateSquad(attendees: Member[]): SquadData {
+export function generateSquad(attendees: Member[], formationId?: string | null): SquadData {
+  const formation = getFormation(formationId);
+  const FORM_SLOTS = formationSlots(formation.id);
   const playQuarters = new Map<number, number[]>();
   // 쿼터별로 지금까지 생긴 빈자리 수 — 자리가 많은 라인부터 배치하면서
   // 다음 라인은 빈자리가 적은 쿼터 쪽에 자기 빈자리를 두게 한다.
   const holes = new Array(QUARTER_COUNT).fill(0);
   for (const line of ["DF", "MF", "FW", "GK"] as SlotCategory[]) {
     const players = attendees.filter((m) => categoryOf(m.pos1) === line);
-    const cap = FORMATION_SLOTS.filter((s) => s.category === line).length;
+    const cap = FORM_SLOTS.filter((s) => s.category === line).length;
     const plan = scheduleLine(players, lineQuarterCounts(players, cap), cap, holes);
     const loads = new Array(QUARTER_COUNT).fill(0);
     for (const [id, qs] of plan) {
@@ -319,7 +507,7 @@ export function generateSquad(attendees: Member[]): SquadData {
   for (let q = 0; q < QUARTER_COUNT; q++) {
     const seat = new Map<string, number>();
     for (const line of LINES) {
-      const slots = FORMATION_SLOTS.filter((s) => s.category === line);
+      const slots = FORM_SLOTS.filter((s) => s.category === line);
       const players = attendees.filter(
         (m) => categoryOf(m.pos1) === line && playQuarters.get(m.id)?.includes(q)
       );
@@ -330,11 +518,11 @@ export function generateSquad(attendees: Member[]): SquadData {
     }
     const on = new Set(seat.values());
     quarters.push({
-      starters: FORMATION_SLOTS.map((s) => ({ slotId: s.id, memberId: seat.get(s.id) ?? null })),
+      starters: FORM_SLOTS.map((s) => ({ slotId: s.id, memberId: seat.get(s.id) ?? null })),
       bench: attendees.filter((m) => !on.has(m.id)).map((m) => m.id),
     });
   }
-  return { quarters, generatedAt: new Date().toISOString() };
+  return { quarters, generatedAt: new Date().toISOString(), formation: formation.id };
 }
 
 /**
@@ -436,7 +624,7 @@ export function applySquadAction(
 
 /** 선수가 그 슬롯에 얼마나 맞는지: 0 1순위, 1 2순위, 2 같은 라인, 3 다른 라인. */
 export function slotFit(slotId: string, member: Member): number {
-  const slot = FORMATION_SLOTS.find((s) => s.id === slotId);
+  const slot = slotInfo(slotId);
   if (!slot) return 3;
   if (slot.accepts.includes(member.pos1)) return 0;
   if (slot.accepts.includes(member.pos2)) return 1;
@@ -469,7 +657,7 @@ export function memberQuarterRoles(squad: SquadData, memberId: number): string[]
     const first: string[] = [];
     const second: string[] = [];
     for (const s of q.starters) {
-      const label = FORMATION_SLOTS.find((d) => d.id === s.slotId)?.label ?? s.slotId;
+      const label = slotInfo(s.slotId)?.label ?? s.slotId;
       if (s.memberId === memberId) {
         if (s.memberId2 !== undefined) first.push(`${label} 전반`);
         else first.push(label);
@@ -576,6 +764,65 @@ export function addAttendeesToSquad(
     return { starters, bench };
   });
   return { squad: { ...squad, quarters }, placed: gotSeat.size };
+}
+
+/**
+ * 스쿼드의 포메이션을 바꾼다. 쿼터마다 지금 필드에 있는 선수를 새 포메이션의 자리에 다시
+ * 앉힌다: 같은 자리 id(예: GK, LB, ST)는 그대로 두고, 나머지는 포지션이 잘 맞는 자리부터
+ * (1순위 → 2순위 → 같은 라인 → 그 밖) 채운다. 자리가 모자라 못 앉은 선수는 벤치로, 못 채운 자리는
+ * 빈칸으로 남는다(운영진이 "빈 자리 채우기"로 채운다). 전·후반을 나눈 자리는 풀리고, 그 두 선수는
+ * 일반 선수로 다시 앉는다. 확정·승인은 asDraft로 초기화한다.
+ */
+export function convertSquadFormation(
+  squad: SquadData,
+  formationId: string,
+  roster: Member[]
+): SquadData {
+  const target = formationSlots(formationId);
+  const targetIds = new Set(target.map((t) => t.id));
+  const byId = new Map(roster.map((m) => [m.id, m]));
+  const quarters: QuarterSquad[] = squad.quarters.map((q) => {
+    const assigned = new Map<string, number>(); // 새 자리 id -> 선수
+    const placed = new Set<number>();
+    const field: { id: number; from: string }[] = [];
+    for (const st of q.starters) {
+      if (st.memberId != null) field.push({ id: st.memberId, from: st.slotId });
+      if (st.memberId2 != null) field.push({ id: st.memberId2, from: st.slotId });
+    }
+    // 1) 같은 자리 id는 그대로 둔다(나눈 자리는 앞선 선수 한 명만).
+    for (const f of field) {
+      if (targetIds.has(f.from) && !assigned.has(f.from) && !placed.has(f.id)) {
+        assigned.set(f.from, f.id);
+        placed.add(f.id);
+      }
+    }
+    // 2) 남은 선수는 맞는 정도가 높은 짝부터 차례로(0: 1순위, 1: 2순위, 2: 같은 라인).
+    const rest = field.filter((f) => !placed.has(f.id));
+    const pairs: { slotId: string; id: number; fit: number; order: number }[] = [];
+    for (const t of target) {
+      if (assigned.has(t.id)) continue;
+      for (const f of rest) {
+        const m = byId.get(f.id);
+        const fit = m ? slotFit(t.id, m) : 3;
+        // 필드에 있던 선수는 포지션이 안 맞아도(fit 3) 빈자리에 앉힌다 — 선발이 줄지 않게. 다만
+        // 골키퍼 자리는 GK가 아닌 선수로 메우지 않는다.
+        if (fit === 3 && t.category === "GK") continue;
+        pairs.push({ slotId: t.id, id: f.id, fit, order: slotOrder(t.id) });
+      }
+    }
+    pairs.sort((a, b) => a.fit - b.fit || a.order - b.order);
+    for (const pr of pairs) {
+      if (assigned.has(pr.slotId) || placed.has(pr.id)) continue;
+      assigned.set(pr.slotId, pr.id);
+      placed.add(pr.id);
+    }
+    const benchExtra = rest.filter((f) => !placed.has(f.id)).map((f) => f.id);
+    return {
+      starters: target.map((t) => ({ slotId: t.id, memberId: assigned.get(t.id) ?? null })),
+      bench: [...new Set([...q.bench, ...benchExtra])].filter((id) => !placed.has(id)),
+    };
+  });
+  return { ...asDraft(squad), formation: formationId, quarters };
 }
 
 /** 스쿼드에서 한 선수를 빼낸다(자리는 빈칸, 벤치·승인 목록에서도 제외). */

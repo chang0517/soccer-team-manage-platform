@@ -161,6 +161,8 @@ export interface QuarterSquad {
 export interface SquadData {
   quarters: QuarterSquad[]; // 1~4쿼터, 각각 독립된 스쿼드
   generatedAt: string;
+  // 쓰는 포메이션 id(예: "4-4-2"). 없으면 기본 4-1-2-2-1(예전 스쿼드).
+  formation?: string;
   // 예전 방식(운영진 1명이 누르면 즉시 확정)의 흔적 — 새로 생기는 스쿼드는
   // 더 이상 이 필드를 쓰지 않고 approvedBy 기반으로 확정 여부를 계산하지만,
   // 이미 이 값으로 확정된 과거 데이터는 계속 확정 상태로 유지하기 위해 남겨둔다.

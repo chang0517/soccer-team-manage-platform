@@ -5,6 +5,7 @@ import Link from "next/link";
 import ReminderSettings from "@/components/ReminderSettings";
 import { useSession } from "@/components/useSession";
 import { computeRanking } from "@/lib/points";
+import { currentSeason, parseSeasonStart, seasonLabel, seasonRange } from "@/lib/season";
 import type {
   EventItem,
   HistoricalStats,
@@ -37,6 +38,8 @@ export default function TeamSettingsPage() {
   const [fineAccount, setFineAccount] = useState("");
   const [fineAmount, setFineAmount] = useState("");
   const [smsDay, setSmsDay] = useState("1");
+  const [seasonMonth, setSeasonMonth] = useState("12");
+  const [seasonDay, setSeasonDay] = useState("15");
   const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -46,9 +49,12 @@ export default function TeamSettingsPage() {
   const load = () =>
     fetch("/api/admin/team-settings")
       .then((r) => r.json())
-      .then((t: TeamRow & { smsDay?: number }) => {
+      .then((t: TeamRow & { smsDay?: number; seasonStart?: string }) => {
         setTeam(t);
         setSmsDay(String(t.smsDay ?? 1));
+        const [sm, sd] = (parseSeasonStart(t.seasonStart) ?? "12-15").split("-");
+        setSeasonMonth(String(Number(sm)));
+        setSeasonDay(String(Number(sd)));
         setFineAccount(t.fineAccount ?? "");
         setFineAmount(t.fineAmount ?? "");
         setScoreDrafts(
@@ -115,7 +121,13 @@ export default function TeamSettingsPage() {
       const res = await fetch("/api/admin/team-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fineAccount, fineAmount, scoreRules, smsDay: Number(smsDay) }),
+        body: JSON.stringify({
+          fineAccount,
+          fineAmount,
+          scoreRules,
+          smsDay: Number(smsDay),
+          seasonStart: `${seasonMonth}-${seasonDay}`,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -161,6 +173,50 @@ export default function TeamSettingsPage() {
             onChange={(e) => setFineAmount(e.target.value)}
           />
         </label>
+      </div>
+
+      <div className="space-y-3 card p-4">
+        <h2 className="text-sm font-bold">시즌 시작일</h2>
+        <p className="text-xs text-zinc-500">
+          시즌 랭킹과 팀 승률은 이 날짜부터 다음 해 같은 날 전날까지를 한 시즌으로 묶어요. 바꾸면
+          지난 경기도 새 기준으로 다시 나뉘어요(과거 누적 기록의 시즌 번호는 그대로예요).
+        </p>
+        <div className="flex items-center gap-2 text-sm font-semibold text-zinc-600">
+          매년
+          <select
+            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
+            value={seasonMonth}
+            onChange={(e) => setSeasonMonth(e.target.value)}
+          >
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+              <option key={m} value={m}>
+                {m}월
+              </option>
+            ))}
+          </select>
+          <select
+            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm"
+            value={seasonDay}
+            onChange={(e) => setSeasonDay(e.target.value)}
+          >
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                {d}일
+              </option>
+            ))}
+          </select>
+        </div>
+        {(() => {
+          const start = parseSeasonStart(`${seasonMonth}-${seasonDay}`);
+          if (!start) return <p className="text-xs text-red-500">없는 날짜예요. 다시 골라 주세요.</p>;
+          const cur = currentSeason(start);
+          const r = seasonRange(cur, start);
+          return (
+            <p className="text-xs text-zinc-500">
+              지금은 <b>{seasonLabel(cur)}</b> ({r.from} ~ {r.to})
+            </p>
+          );
+        })()}
       </div>
 
       <div className="space-y-3 card p-4">

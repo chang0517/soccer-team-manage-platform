@@ -32,7 +32,7 @@ export default function HistoricalStatsAdminPage() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [newMemberId, setNewMemberId] = useState("");
-  const [newYear, setNewYear] = useState(String(currentSeason()));
+  const [newYear, setNewYear] = useState(String(currentSeason(user?.teamSeasonStart)));
 
   const key = (memberId: number, year: number) => `${memberId}:${year}`;
 

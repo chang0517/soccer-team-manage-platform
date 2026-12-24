@@ -2,6 +2,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getTeamById, getUserById } from "@/lib/db";
 import { isMasterAccount, isMasterIdentity } from "@/lib/master";
 import { getSmsDay } from "@/lib/smsSchedule";
+import { getSeasonStart } from "@/lib/teamPrefs";
 import { DEFAULT_SCORE_RULES } from "@/lib/types";
 
 export async function GET() {
@@ -28,6 +29,7 @@ export async function GET() {
         teamLogoUrl: team.logoUrl ?? null,
         teamScoreRules: team.scoreRules ?? DEFAULT_SCORE_RULES,
         teamSmsDay: await getSmsDay(team.id),
+        teamSeasonStart: await getSeasonStart(team.id),
         username: home.username,
         displayName: home.displayName,
         role: "admin",
@@ -53,6 +55,7 @@ export async function GET() {
       teamLogoUrl: team?.logoUrl ?? null,
       teamScoreRules: team?.scoreRules ?? DEFAULT_SCORE_RULES,
       teamSmsDay: team ? await getSmsDay(team.id) : 1,
+      teamSeasonStart: team ? await getSeasonStart(team.id) : undefined,
       username: user.username,
       displayName: user.displayName,
       role: user.role,

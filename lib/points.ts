@@ -1,4 +1,4 @@
-import { seasonOf } from "./season";
+import { DEFAULT_SEASON_START, seasonOf } from "./season";
 import { QUARTER_COUNT, slotFinalPosition } from "./squad";
 import { DEFAULT_SCORE_RULES } from "./types";
 import type {
@@ -232,10 +232,11 @@ export function computeRanking(
   mvpVotes: MvpVoteRow[] = [],
   historical: HistoricalStats[] = [],
   season: number | null = null,
-  rules: ScoreRules = DEFAULT_SCORE_RULES
+  rules: ScoreRules = DEFAULT_SCORE_RULES,
+  seasonStart: string = DEFAULT_SEASON_START
 ): RankingRow[] {
   const scopedEvents =
-    season == null ? events : events.filter((e) => seasonOf(e.date) === season);
+    season == null ? events : events.filter((e) => seasonOf(e.date, seasonStart) === season);
   const scopedEventIds = new Set(scopedEvents.map((e) => e.id));
   const scopedRecords = records.filter((r) => scopedEventIds.has(r.eventId));
   const scopedMvpVotes = mvpVotes.filter((v) => scopedEventIds.has(v.eventId));

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "./useSession";
 import { seasonLabel } from "@/lib/season";
 import { computeTeamResults } from "@/lib/results";
 import type { Outcome } from "@/lib/results";
@@ -31,7 +32,12 @@ export default function TeamResultsSection() {
       .catch(() => {});
   }, []);
 
-  const data = useMemo(() => (events ? computeTeamResults(events, season) : null), [events, season]);
+  const { user } = useSession();
+  const seasonStart = user?.teamSeasonStart;
+  const data = useMemo(
+    () => (events ? computeTeamResults(events, season, seasonStart) : null),
+    [events, season, seasonStart]
+  );
 
   if (!data) return <div className="card h-40 animate-pulse bg-zinc-100" />;
   const { overall, opponents, recent, noOpponent, excluded } = data;

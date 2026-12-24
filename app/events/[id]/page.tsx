@@ -19,7 +19,10 @@ import { normalizeRecordLog, summarizeRecordLog } from "@/lib/records";
 import { ATTEND_CAP, isVotingClosed } from "@/lib/rules";
 import {
   addAttendeesToSquad,
+  DEFAULT_FORMATION,
+  FORMATIONS,
   generateSquad,
+  squadFormation,
   squadStatus,
   splitScrimmageTeams,
 } from "@/lib/squad";
@@ -55,6 +58,8 @@ export default function EventDetailPage({
   const { user } = useSession();
   const myId = user?.memberId ?? null;
   const [activeTeam, setActiveTeam] = useState<"A" | "B">("A");
+  // 스쿼드를 처음 만들 때 쓸 포메이션(스쿼드가 생긴 뒤에는 스쿼드가 가진 포메이션을 따른다).
+  const [newFormation, setNewFormation] = useState(DEFAULT_FORMATION);
   const [weather, setWeather] = useState<MatchWeather | null>(null);
   const [showGuestForm, setShowGuestForm] = useState(false);
   const [guestForm, setGuestForm] = useState<{
@@ -160,6 +165,8 @@ export default function EventDetailPage({
   // scrimmageSquad=B팀으로 취급하고, 탭으로 어느 팀을 보고/편집 중인지 고른다.
   const isScrimmage = !!event.scrimmageSquad;
   const currentSquad = activeTeam === "B" ? event.scrimmageSquad : event.squad;
+  // 쓰는 포메이션: 스쿼드가 있으면 그 스쿼드의 포메이션, 아직 없으면 만들기 전에 고른 값.
+  const formationId = currentSquad ? squadFormation(currentSquad) : newFormation;
   const squadField = activeTeam === "B" ? "scrimmageSquad" : "squad";
   // 팀 로스터(그 팀 소속 memberId 전체) — 매뉴얼 조정 드롭다운과 벤치 계산에
   // 쓴다. 슬롯 이동만으로는 팀 소속이 바뀌지 않으므로, 4쿼터 전체의
@@ -317,13 +324,18 @@ export default function EventDetailPage({
     if (currentSquad && !(await confirmSheet({ title: "스쿼드를 새로 만들까요?", description: "직접 고친 내용이 모두 사라지고 자동으로 다시 짜요." + (currentStatus === "submitted" ? " 받은 승인도 초기화돼요." : ""), confirmText: "다시 만들기" })))
       return;
     if (!isScrimmage) {
-      const res = await fetch(`/api/events/${id}/squad`, { method: "POST" });
+      const res = await fetch(`/api/events/${id}/squad`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // 이미 스쿼드가 있으면 서버가 그 포메이션을 이어 쓴다. 처음 만들 때만 고른 포메이션을 보낸다.
+        body: JSON.stringify(currentSquad ? {} : { formation: newFormation }),
+      });
       if (!res.ok) toast.error((await res.json().catch(() => null))?.error || "스쿼드를 만들지 못했어요.");
       load();
       return;
     }
     const rosterMembers = members.filter((m) => rosterIds.includes(m.id));
-    const squad = generateSquad(rosterMembers);
+    const squad = generateSquad(rosterMembers, formationId);
     await fetch(`/api/events/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -343,8 +355,8 @@ export default function EventDetailPage({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        squad: generateSquad(teamA),
-        scrimmageSquad: generateSquad(teamB),
+        squad: generateSquad(teamA, squadFormation(event.squad)),
+        scrimmageSquad: generateSquad(teamB, squadFormation(event.scrimmageSquad ?? event.squad)),
       }),
     });
     setActiveTeam("A");
@@ -382,8 +394,14 @@ export default function EventDetailPage({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        squad: generateSquad(members.filter((m) => newAIds.includes(m.id))),
-        scrimmageSquad: generateSquad(members.filter((m) => newBIds.includes(m.id))),
+        squad: generateSquad(
+          members.filter((m) => newAIds.includes(m.id)),
+          squadFormation(event.squad)
+        ),
+        scrimmageSquad: generateSquad(
+          members.filter((m) => newBIds.includes(m.id)),
+          squadFormation(event.scrimmageSquad ?? event.squad)
+        ),
       }),
     });
     load();
@@ -443,6 +461,37 @@ export default function EventDetailPage({
       `${newAttendees.length}명을 스쿼드에 반영했어요` +
         (rest > 0 ? ` (${rest}명은 빈자리가 없어 벤치에 뒀어요)` : "")
     );
+    load();
+  };
+
+  // 포메이션 바꾸기: 스쿼드가 있으면 지금 필드의 선수를 새 포메이션 자리에 다시 앉힌다.
+  // 아직 없으면 스쿼드를 처음 만들 때 쓸 포메이션만 고른다.
+  const changeFormation = async (next: string) => {
+    if (!currentSquad) {
+      setNewFormation(next);
+      return;
+    }
+    if (next === formationId) return;
+    if (
+      !(await confirmSheet({
+        title: `${next} 포메이션으로 바꿀까요?`,
+        description:
+          "지금 필드에 있는 선수를 새 포메이션 자리에 다시 앉혀요. 전·후반을 나눈 자리는 풀리고, 자리를 못 찾은 선수는 벤치로 가요." +
+          (currentStatus === "submitted" ? " 받은 승인도 초기화돼요." : ""),
+        confirmText: "포메이션 바꾸기",
+      }))
+    )
+      return;
+    const res = await fetch(`/api/events/${id}/squad/formation?team=${activeTeam}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ formation: next }),
+    });
+    if (!res.ok) {
+      toast.error((await res.json().catch(() => null))?.error || "포메이션을 바꾸지 못했어요.");
+    } else {
+      toast.success(`${next} 포메이션으로 바꿨어요. 빈 자리는 "빈 자리 채우기"로 채워 보세요.`);
+    }
     load();
   };
 
@@ -965,7 +1014,21 @@ export default function EventDetailPage({
         <section id="squad" className="card scroll-mt-20 p-4">
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-extrabold tracking-tight">스쿼드 (4-1-2-2-1)</h2>
+              <h2 className="text-lg font-extrabold tracking-tight">스쿼드 ({formationId})</h2>
+              {isAdmin && !isSquadLocked && (
+                <select
+                  value={formationId}
+                  onChange={(e) => changeFormation(e.target.value)}
+                  aria-label="포메이션 선택"
+                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-semibold text-zinc-700"
+                >
+                  {FORMATIONS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.id} · {f.note}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {isAdmin && !isSquadLocked && (

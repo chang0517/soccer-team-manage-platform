@@ -2,10 +2,13 @@ import { requireAdmin } from "@/lib/auth";
 import { getEvent, getVotes, listMembers, mutateEventSquad } from "@/lib/db";
 import {
   asDraft,
-  FORMATION_SLOTS,
   generateSquad,
+  isFormationId,
+  isSquadShapeValid,
   QUARTER_COUNT,
+  SLOT_CATALOG,
   SquadActionError,
+  squadFormation,
   squadStatus,
 } from "@/lib/squad";
 import type { QuarterSquad } from "@/lib/types";
@@ -14,7 +17,7 @@ const LOCKED = "확정된 스쿼드예요. 고치려면 먼저 확정을 해제�
 
 // 참석 투표 기준으로 A팀 스쿼드를 새로 만든다(작성 중 상태).
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const admin = await requireAdmin();
@@ -27,6 +30,8 @@ export async function POST(
 
   const { id } = await params;
   const eventId = Number(id);
+  // body.formation으로 포메이션을 고를 수 있고, 안 주면 지금 스쿼드의 포메이션을 이어 쓴다.
+  const body = await request.json().catch(() => ({}));
   const event = await getEvent(admin.teamId, eventId);
   if (!event) return Response.json({ error: "not found" }, { status: 404 });
 
@@ -39,7 +44,8 @@ export async function POST(
   try {
     const result = await mutateEventSquad(admin.teamId, eventId, "squad", (cur) => {
       if (squadStatus(cur) === "confirmed") throw new SquadActionError(LOCKED);
-      return generateSquad(attendees);
+      const formation = isFormationId(body?.formation) ? body.formation : squadFormation(cur);
+      return generateSquad(attendees, formation);
     });
     return Response.json(result?.after ?? null);
   } catch (e) {
@@ -48,7 +54,7 @@ export async function POST(
   }
 }
 
-const SLOT_IDS = new Set(FORMATION_SLOTS.map((s) => s.id));
+const SLOT_IDS = new Set(SLOT_CATALOG.map((s) => s.id));
 const isId = (v: unknown) => v === null || (typeof v === "number" && Number.isInteger(v));
 
 function parseQuarters(raw: unknown): QuarterSquad[] | null {
@@ -94,7 +100,12 @@ export async function PUT(
       (cur) => {
         if (!cur) throw new SquadActionError("스쿼드가 없어요.");
         if (squadStatus(cur) === "confirmed") throw new SquadActionError(LOCKED);
-        return { ...asDraft(cur), quarters };
+        // 자리 구성은 지금 포메이션과 같아야 한다(포메이션을 바꾼 직후 옛 화면에서 저장하는 걸 막는다).
+        const next = { ...asDraft(cur), quarters };
+        if (!isSquadShapeValid(next)) {
+          throw new SquadActionError("포메이션이 바뀌었어요. 화면을 새로고침한 뒤 다시 고쳐 주세요.");
+        }
+        return next;
       }
     );
     if (!result) return Response.json({ error: "일정을 찾을 수 없어요." }, { status: 404 });

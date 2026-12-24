@@ -1,7 +1,7 @@
 import { todayStr } from "./format";
 import { isOfficialMatch } from "./points";
 import { normalizeRecordLog, summarizeRecordLog } from "./records";
-import { seasonOf } from "./season";
+import { DEFAULT_SEASON_START, seasonOf } from "./season";
 import type { EventItem } from "./types";
 
 export type Outcome = "W" | "D" | "L";
@@ -91,9 +91,13 @@ export function whyExcluded(ev: EventItem): string | null {
 }
 
 /** 전체 전적, 상대팀별 전적, 최근 경기 — season이 null이면 역대 전체. */
-export function computeTeamResults(events: EventItem[], season: number | null) {
+export function computeTeamResults(
+  events: EventItem[],
+  season: number | null,
+  seasonStart: string = DEFAULT_SEASON_START
+) {
   const results = events
-    .filter((e) => season == null || seasonOf(e.date) === season)
+    .filter((e) => season == null || seasonOf(e.date, seasonStart) === season)
     .map(matchResultOf)
     .filter((r): r is MatchResult => r != null)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.eventId - a.eventId));
@@ -116,7 +120,7 @@ export function computeTeamResults(events: EventItem[], season: number | null) {
     .sort((a, b) => b.games - a.games || (b.winRate ?? 0) - (a.winRate ?? 0) || a.name.localeCompare(b.name, "ko"));
 
   const excluded: ExcludedMatch[] = events
-    .filter((e) => season == null || seasonOf(e.date) === season)
+    .filter((e) => season == null || seasonOf(e.date, seasonStart) === season)
     .flatMap((e) => {
       const reason = whyExcluded(e);
       return reason

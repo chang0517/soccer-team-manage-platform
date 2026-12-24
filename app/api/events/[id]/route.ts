@@ -9,9 +9,14 @@ import {
   updateEvent,
 } from "@/lib/db";
 import { daysUntil } from "@/lib/format";
-import { asDraft, FORMATION_SLOTS, generateSquad, isSquadConfirmed, squadStatus } from "@/lib/squad";
+import {
+  asDraft,
+  generateSquad,
+  isSquadConfirmed,
+  isSquadShapeValid,
+  squadStatus,
+} from "@/lib/squad";
 
-const CURRENT_SLOT_IDS = new Set(FORMATION_SLOTS.map((s) => s.id));
 
 export async function GET(
   _request: Request,
@@ -36,9 +41,7 @@ export async function GET(
   if (
     event.squad &&
     !isSquadConfirmed(event.squad) &&
-    event.squad.quarters.some((q) =>
-      q.starters.some((s) => !CURRENT_SLOT_IDS.has(s.slotId))
-    )
+    !isSquadShapeValid(event.squad)
   ) {
     await updateEvent(teamId, event.id, { squad: null });
     event = (await getEvent(teamId, event.id))!;

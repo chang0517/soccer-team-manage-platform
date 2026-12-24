@@ -11,7 +11,6 @@ import { haptic } from "@/components/ui/haptic";
 import { useSession } from "@/components/useSession";
 import { dDayLabel, formatDate, todayStr } from "@/lib/format";
 import { ATTEND_CAP } from "@/lib/rules";
-import { currentSeason } from "@/lib/season";
 import { WEATHER_EMOJI } from "@/lib/weather";
 import type { MatchWeather } from "@/lib/weather";
 import type { EventItem, OpponentKitRow, RankingRow, VoteRow, VoteStatus } from "@/lib/types";
@@ -145,7 +144,8 @@ export default function HomePage() {
     // 로그인 전(팀 미소속) 방문자에게는 /api/ranking, /api/events가 둘 다
     // 401을 준다 — 이때 응답 바디는 배열이 아니라 {error: "..."}라서, 그걸
     // 그대로 배열 메서드에 넘기면 TypeError가 나서 홈 화면 전체가 죽는다.
-    fetch(`/api/ranking?season=${currentSeason()}`)
+    // season=current: 이 팀의 시즌 시작일 기준 "지금 시즌"은 서버가 정한다.
+    fetch("/api/ranking?season=current")
       .then((r) => (r.ok ? r.json() : []))
       .then((rows: RankingRow[]) => {
         setRanking(rows);

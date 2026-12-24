@@ -9,6 +9,7 @@ type MeUser = SessionUser & {
   teamLogoUrl: string | null;
   teamScoreRules?: ScoreRules;
   teamSmsDay?: number;
+  teamSeasonStart?: string;
   isMaster?: boolean;
   masterVisit?: boolean;
 };

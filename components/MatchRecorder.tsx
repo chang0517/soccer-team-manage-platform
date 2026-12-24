@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { haptic } from "@/components/ui/haptic";
 import { applyRecordOp, summarizeRecordLog } from "@/lib/records";
 import type { RecordOp } from "@/lib/records";
-import { FORMATION_SLOTS, slotFinalPosition } from "@/lib/squad";
+import { slotFinalPosition, slotInfo, slotOrder } from "@/lib/squad";
 import type { SlotCategory } from "@/lib/squad";
 import { POS_CATEGORY, POS_SHORT } from "@/lib/types";
 import type { EventItem, Member, PosCategory, QuarterRecordEntry } from "@/lib/types";
@@ -74,8 +74,8 @@ export default function MatchRecorder({
     for (const squad of [event.squad, event.scrimmageSquad]) {
       const q = squad?.quarters[qi];
       for (const s of q?.starters ?? []) {
-        const slotIdx = FORMATION_SLOTS.findIndex((d) => d.id === s.slotId);
-        const slot = FORMATION_SLOTS[slotIdx];
+        const slot = slotInfo(s.slotId);
+        const slotIdx = slotOrder(s.slotId);
         if (!slot) continue;
         for (const mid of [s.memberId, s.memberId2]) {
           if (mid == null || placed.has(mid) || !memberById.has(mid)) continue;

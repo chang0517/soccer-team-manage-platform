@@ -1,6 +1,8 @@
 import { requireAdmin } from "@/lib/auth";
 import { getTeamById, updateTeamFineSettings, updateTeamScoreRules } from "@/lib/db";
 import { getSmsDay, setSmsDay } from "@/lib/smsSchedule";
+import { getSeasonStart, setSeasonStart } from "@/lib/teamPrefs";
+import { parseSeasonStart } from "@/lib/season";
 
 export async function GET() {
   const admin = await requireAdmin();
@@ -9,7 +11,11 @@ export async function GET() {
   }
   const team = await getTeamById(admin.teamId);
   if (!team) return Response.json({ error: "팀을 찾을 수 없어요." }, { status: 404 });
-  return Response.json({ ...team, smsDay: await getSmsDay(admin.teamId) });
+  return Response.json({
+    ...team,
+    smsDay: await getSmsDay(admin.teamId),
+    seasonStart: await getSeasonStart(admin.teamId),
+  });
 }
 
 export async function PATCH(request: Request) {
@@ -50,8 +56,23 @@ export async function PATCH(request: Request) {
       }
       await setSmsDay(admin.teamId, day);
     }
+    if (body?.seasonStart !== undefined) {
+      const start = parseSeasonStart(body.seasonStart);
+      if (!start) {
+        return Response.json({ error: "시즌 시작일(월·일)을 올바르게 골라 주세요." }, { status: 400 });
+      }
+      await setSeasonStart(admin.teamId, start);
+    }
     const team = await getTeamById(admin.teamId);
-    return Response.json(team ? { ...team, smsDay: await getSmsDay(admin.teamId) } : team);
+    return Response.json(
+      team
+        ? {
+            ...team,
+            smsDay: await getSmsDay(admin.teamId),
+            seasonStart: await getSeasonStart(admin.teamId),
+          }
+        : team
+    );
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "저장에 실패했어요." },
